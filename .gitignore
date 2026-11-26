@@ -1,0 +1,9 @@
+# KHÔNG đưa dữ liệu khách hàng lên GitHub
+*.csv
+*.xlsx
+*.xls
+!sample_data/*
+__pycache__/
+.venv/
+.streamlit/secrets.toml
+.ipynb_checkpoints/

@@ -1,0 +1,14 @@
+[server]
+maxUploadSize = 200   # MB
+
+[theme]
+base = "light"
+primaryColor = "#0284C7"
+backgroundColor = "#F0F9FF"
+secondaryBackgroundColor = "#E0F2FE"
+textColor = "#0C1E33"
+font = "sans serif"
+baseRadius = "0.6rem"
+
+[client]
+toolbarMode = "minimal"
