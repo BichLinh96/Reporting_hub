@@ -3,7 +3,7 @@ import streamlit as st
 
 from core.data_loader import file_slot, load_slot, sheet_names
 from core.export import to_excel_bytes
-from core.ui import (block_title, chart_layout, download, init, need_files, page_header, remember, stem,
+from core.ui import (show_chart, block_title, chart_layout, download, init, need_files, page_header, remember, stem,
                      warn_tab_label, warnings_banner, warnings_panel)
 from reports import map_scrub as MS
 
@@ -67,7 +67,7 @@ with tab_res:
         fig = px.pie(res["summary"], names="Match_Type", values="Số dòng", hole=0.5, color="Match_Type",
                      color_discrete_map=COLORS, title="Phân loại kết quả")
         fig.update_traces(textinfo="value")
-        st.plotly_chart(chart_layout(fig, 360), width="stretch")
+        show_chart(chart_layout(fig, 360))
     with c2:
         types = st.multiselect("Lọc Match_Type", [t for t in ORDER if t in counts.index], placeholder="Tất cả")
         view = r[r["Match_Type"].isin(types)] if types else r

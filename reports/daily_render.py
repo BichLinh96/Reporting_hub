@@ -303,3 +303,95 @@ def render_daily_html(res):
         )
     )
     return REPORT_CSS + '<div class="rpt-wrap">' + title_html + total_html + daily_html + '</div>'
+
+
+def render_daily_blocks(res):
+    """Giống render_daily_html nhưng tách 2 bảng thành 2 khối (mỗi bảng một nút chụp ảnh).
+
+    Trả về (css, [(html, name), ...]).
+    """
+    report_date = res['report_date']
+    full = render_daily_html(res)
+    body = full[len(REPORT_CSS) + len('<div class="rpt-wrap">'):-len('</div>')]
+    i = body.index('<div class="rpt-section">')
+    first, second = body[:i], body[i:]
+    return REPORT_CSS, [
+        ('<div class="rpt-wrap">' + first + '</div>', f"KPI thang {report_date.strftime('%m.%Y')} den {report_date.strftime('%d.%m.%y')}"),
+        ('<div class="rpt-wrap">' + second + '</div>', f"Performance {res['str_date']}"),
+    ]
+
+
+# ============== STYLER CHO FILE EXCEL (giống hệt bảng HTML ở trên) ==============
+def _daily_styler(df, col_labels, caption, caption_props, bar_col=None, target_col=None, pending_col=None,
+                  pct_cols=None, int_cols=None, grand_total_label='Grand Total'):
+    pct_cols = pct_cols or []
+    int_cols = int_cols or []
+    cols = [c for c in col_labels if c in df.columns]
+    data = df[cols].reset_index(drop=True)
+    is_grand = data.iloc[:, 0].map(fmt_text) == grand_total_label
+
+    def fmt_cell(col):
+        if col in pct_cols or col == target_col:
+            return lambda v: fmt_pct(v)
+        if col in int_cols or col in (bar_col, pending_col):
+            return lambda v: fmt_int(v)
+        return lambda v: fmt_text(v)
+
+    def row_css(row):
+        i = row.name
+        if is_grand.iloc[i]:
+            base = (f"background-color:{COLORS['grand_bg1']};color:{COLORS['grand_text']};font-weight:800;"
+                    "border-top:2px solid #F59E0B")
+            return [base + (";text-align:left" if col == cols[0] else "") for col in row.index]
+        bg = COLORS['row_even'] if i % 2 == 0 else COLORS['row_odd']
+        out = []
+        for col in row.index:
+            css = f"background-color:{bg}"
+            v = row[col]
+            if col == cols[0]:
+                css += ";text-align:left;font-weight:600"
+            elif col == target_col and not _is_blank(v):
+                css += f";color:{COLORS['good'] if float(v) >= 1.0 else COLORS['bad']};font-weight:700"
+            elif col == pending_col and not _is_blank(v):
+                css += f";color:{COLORS['bad'] if float(v) > 0 else COLORS['info']};font-weight:700"
+            elif col == bar_col:
+                css += ";font-weight:700;color:#0F172A"
+            out.append(css)
+        return out
+
+    sty = data.style.hide(axis="index").format({c: fmt_cell(c) for c in cols})
+    if pending_col in cols:     # dòng Grand Total: ô KPI pending để trống như trên web
+        sty = sty.format(lambda v: '', subset=pd.IndexSlice[is_grand[is_grand].index, [pending_col]])
+    sty = sty.apply(row_css, axis=1)
+    if bar_col in cols and (~is_grand).any():
+        sty = sty.bar(subset=pd.IndexSlice[is_grand[~is_grand].index, [bar_col]], color="#5FD4B5", vmin=0)
+    sty = sty.relabel_index([col_labels[c] for c in cols], axis="columns")
+    return sty.set_caption(caption).set_table_styles([
+        {'selector': '', 'props': [('font-family', "'Segoe UI', Arial, sans-serif"), ('font-size', '13px')]},
+        {'selector': 'caption', 'props': caption_props},
+        {'selector': 'th', 'props': [('background', COLORS['head_bg1']), ('color', COLORS['head_text']),
+                                     ('font-weight', '700'), ('text-align', 'center'),
+                                     ('border-right', '1px solid #3B9A92')]},
+        {'selector': 'th:nth-child(1)', 'props': [('text-align', 'left')]},
+        {'selector': 'td', 'props': [('text-align', 'right'), ('color', '#1E293B'),
+                                     ('border-bottom', f"1px solid {COLORS['border']}")]},
+    ])
+
+
+def daily_stylers(res):
+    """[bảng KPI tháng, bảng Performance ngày] dạng Styler để xuất Excel giống báo cáo trên web."""
+    report_date = res['report_date']
+    title = f"BÁO CÁO KPI THÁNG {report_date.strftime('%m.%Y')}  ·  Tính đến ngày {report_date.strftime('%d/%m/%y')}"
+    total = _daily_styler(
+        res['pivot_perform_agent'], total_col_labels, title,
+        [('font-size', '20px'), ('font-weight', '800'), ('color', COLORS['title']), ('text-align', 'left')],
+        bar_col='Total_Enrolled_Debt', target_col='Tỉ lệ Target', pending_col='KPI pending',
+        pct_cols=['%_Has_Report', 'Tỉ lệ convert'],
+        int_cols=['KPI', 'Total_Billable', 'Has_Report', 'No_Report', 'Count_enrolled', 'Average',
+                  'Min debt/ngay (con lai)'])
+    daily = _daily_styler(
+        res['pivot_daily_perform_agent'], daily_col_labels, 'PERFORMANCE ' + str(res['str_date']).upper(),
+        [('font-size', '14px'), ('font-weight', '700'), ('color', '#FFFFFF'), ('text-align', 'left'),
+         ('background', COLORS['section_bg1'])],
+        bar_col='Total_Enrolled_Debt', int_cols=['Total_Billable', 'Has_Report', 'No_Report', 'Count_enrolled'])
+    return [total, daily]

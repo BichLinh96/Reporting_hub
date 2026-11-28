@@ -4,7 +4,7 @@ import streamlit as st
 
 from core.data_loader import file_slot, load_slot
 from core.export import to_excel_bytes
-from core.ui import (block_title, chart_layout, download, init, lines, need_files, page_header, remember, show_html,
+from core.ui import (show_chart, block_title, chart_layout, download, init, lines, need_files, page_header, remember, show_html,
                      warn_tab_label, warnings_banner, warnings_panel)
 from reports import nego_chia_profile as CP
 
@@ -67,7 +67,7 @@ remember("Chia Profile", {"Total Profiles": f"{gt['TOTAL_PROFILES']:,.0f}", "Tot
 tab_rpt, tab_chart, tab_warn, tab_data, tab_exp = st.tabs(
     [":material/bar_chart: Báo cáo", ":material/insights: Biểu đồ", warn_tab_label(res["warnings"]), ":material/table_view: Dữ liệu", ":material/download: Xuất file"])
 with tab_rpt:
-    show_html(CP.render_html(res))
+    show_html(CP.render_html(res), name=f"Chia profile {res['today']:%m-%d-%Y}")
 with tab_chart:
     d = s[s["Level"] != "Grand Total"].copy()
     d["Old OB"] = d["TOTAL_OB"] - d["TOTAL_NEW_OB"]
@@ -76,11 +76,11 @@ with tab_chart:
     fig = px.bar(long, x="AGENT", y="OB", color="Loại", title="Original Balance theo negotiator (New vs cũ)",
                  color_discrete_map={"New OB": "#0284C7", "OB cũ": "#BAE6FD"})
     fig.update_layout(xaxis_title="", yaxis_title="", barmode="stack")
-    st.plotly_chart(chart_layout(fig, 420), width="stretch")
+    show_chart(chart_layout(fig, 420))
     fig = px.bar(d, x="AGENT", y=["PROFILE_VIET", "PROFILE_AFFILIATE"], title="Số profile Viet / Affiliate",
                  barmode="group", color_discrete_sequence=["#0369A1", "#38BDF8"])
     fig.update_layout(xaxis_title="", yaxis_title="")
-    st.plotly_chart(chart_layout(fig, 360), width="stretch")
+    show_chart(chart_layout(fig, 360))
 with tab_warn:
     warnings_panel(res["warnings"], "chia")
 with tab_data:

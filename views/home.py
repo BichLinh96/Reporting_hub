@@ -7,6 +7,10 @@ page_header(title="Reporting Hub", icon="space_dashboard", subtitle="Upload file
             eyebrow="Dashboard")
 
 SECTIONS = {
+    "Dashboard": [
+        ("filter_alt", "Sales Funnel Dashboard", "views/sales_funnel.py",
+         "Phễu Lead → Report → Enrolled → WC, hiệu quả Billable, theo Vendor.", ["Marketing report"]),
+    ],
     "Sales": [
         ("today", "Daily Sales Report", "views/sales_daily.py", "KPI tháng tới hôm qua và performance ngày gần nhất.",
          ["Enroll ×2", "Billable", "Ref.xlsx"]),

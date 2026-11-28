@@ -4,7 +4,7 @@ import streamlit as st
 
 from core.data_loader import file_slot, load_slot
 from core.export import to_excel_bytes
-from core.ui import (init, block_title, download, need_files, page_header, remember, show_html, warn_tab_label,
+from core.ui import (show_chart, init, block_title, download, need_files, page_header, remember, show_html, warn_tab_label,
                      warnings_banner, warnings_panel)
 from reports import audit_sif as A
 from reports.audit_sif import style_table
@@ -60,6 +60,23 @@ remember("Audit SIF", {"Account đã audit": f"{mt['accounts']:,}", "Account có
 from core.ui import CHART_COLORS as PALETTE, chart_layout
 
 
+# Các bảng dùng chung cho web và file Excel (để file xuất ra giống hệt bảng trên web)
+TBL = {
+    "dept": style_table(res["fault_by_dept"], title="TỔNG SỐ LỖI THEO BỘ PHẬN"),
+    "audit": style_table(res["audit_result"], title="THỐNG KÊ SỐ LƯỢNG VÀ TỶ LỆ LỖI TRÊN TỔNG SỐ ACCOUNT",
+                         pct_cols=["Percentage"]),
+    "breakdown": style_table(res["breakdown_fault"],
+                             title="THỐNG KÊ BREAKDOWN FAULT: SỐ LỖI THEO NHÓM LỖI, TỈ LỆ CỦA TỪNG LỖI, NHÓM LỖI TRÊN TỔNG",
+                             pct_cols=["Percentage of Fault", "Percentage of Group"], total_label="Grand Total"),
+    "nego": style_table(res["fault_by_negotiator"],
+                        title="THỐNG KÊ TỈ LỆ LỖI TRÊN TỔNG SỐ ACCOUNT ĐÃ AUDIT THEO NEGOTIATOR",
+                        pct_cols=["% Fault"], total_label="Grand Total"),
+    "bd_nego": style_table(res["breakdown_negotiator_fault"], title="CHI TIẾT BREAKDOWN LỖI - NEGOTIATOR",
+                           total_label="Grand total"),
+    "critical": style_table(res["critical_fault_counts"],
+                            title="LỖI NGHIÊM TRỌNG VÀ KHÔNG NGHIÊM TRỌNG THEO NEGOTIATOR", total_label="Grand Total"),
+}
+
 tab_all, tab_nego, tab_warn, tab_exp = st.tabs([":material/bar_chart: Tổng quan lỗi", ":material/person: Negotiator", warn_tab_label(res["warnings"]),
                                                ":material/download: Xuất file"])
 with tab_warn:
@@ -68,32 +85,27 @@ with tab_warn:
 with tab_all:
     c1, c2 = st.columns([3, 2])
     with c1:
-        show_html(style_table(res["fault_by_dept"], title="TỔNG SỐ LỖI THEO BỘ PHẬN").to_html())
-        show_html(style_table(res["audit_result"], title="THỐNG KÊ SỐ LƯỢNG VÀ TỶ LỆ LỖI TRÊN TỔNG SỐ ACCOUNT",
-                              pct_cols=["Percentage"]).to_html())
+        show_html(TBL["dept"].to_html())
+        show_html(TBL["audit"].to_html())
     with c2:
         plot = res["audit_result_plot"]
         fig = px.pie(plot, names="Category", values="Count", hole=0.45,
                      color="Category", color_discrete_map={"Fault": "#F59E0B", "No Fault": "#0284C7"},
                      title="AUDIT RESULT: Tỷ lệ account có lỗi")
         fig.update_traces(textinfo="percent+label", pull=[0.06, 0])
-        st.plotly_chart(chart_layout(fig, 340), width="stretch")
+        show_chart(chart_layout(fig, 340))
 
-    show_html(style_table(res["breakdown_fault"],
-                          title="THỐNG KÊ BREAKDOWN FAULT: SỐ LỖI THEO NHÓM LỖI, TỈ LỆ CỦA TỪNG LỖI, NHÓM LỖI TRÊN TỔNG",
-                          pct_cols=["Percentage of Fault", "Percentage of Group"], total_label="Grand Total").to_html())
+    show_html(TBL["breakdown"].to_html())
 
     bd = res["breakdown_chart"].sort_values(by=["Count of Fault", "Group of fault", "Fault"], ascending=[False, True, True])
     fig = px.bar(bd, x="Fault", y="Count of Fault", color="Group of fault", text="Count of Fault",
                  color_discrete_sequence=PALETTE, title="THỐNG KÊ LỖI THEO NHÓM LỖI")
     fig.update_layout(xaxis_title="Lỗi cụ thể", yaxis_title="Số lượng lỗi", xaxis_tickangle=-45)
     fig.update_xaxes(categoryorder="array", categoryarray=bd["Fault"].tolist())
-    st.plotly_chart(chart_layout(fig, 480), width="stretch")
+    show_chart(chart_layout(fig, 480))
 
 with tab_nego:
-    show_html(style_table(res["fault_by_negotiator"],
-                          title="THỐNG KÊ TỈ LỆ LỖI TRÊN TỔNG SỐ ACCOUNT ĐÃ AUDIT THEO NEGOTIATOR",
-                          pct_cols=["% Fault"], total_label="Grand Total").to_html())
+    show_html(TBL["nego"].to_html())
     c1, c2 = st.columns(2)
     with c1:
         d = res["fault_by_negotiator_plot"]
@@ -101,22 +113,19 @@ with tab_nego:
                      color="% Fault", color_continuous_scale=["#BAE6FD", "#0369A1"],
                      title="TỈ LỆ LỖI TRÊN TỔNG SỐ ACCOUNT ĐÃ AUDIT")
         fig.update_layout(coloraxis_showscale=False, xaxis_tickangle=-45)
-        st.plotly_chart(chart_layout(fig), width="stretch")
+        show_chart(chart_layout(fig))
     with c2:
         d = res["fault_count_by_nego"]
         fig = px.bar(d, x="Count of fault", y="Negotiator", orientation="h", text="Count of fault",
                      color_discrete_sequence=["#0EA5E9"], title="SỐ LỖI THEO NEGOTIATOR")
         fig.update_yaxes(categoryorder="total ascending")
-        st.plotly_chart(chart_layout(fig), width="stretch")
+        show_chart(chart_layout(fig))
 
     c1, c2 = st.columns(2)
     with c1:
-        show_html(style_table(res["breakdown_negotiator_fault"], title="CHI TIẾT BREAKDOWN LỖI - NEGOTIATOR",
-                              total_label="Grand total").to_html())
+        show_html(TBL["bd_nego"].to_html())
     with c2:
-        show_html(style_table(res["critical_fault_counts"],
-                              title="LỖI NGHIÊM TRỌNG VÀ KHÔNG NGHIÊM TRỌNG THEO NEGOTIATOR",
-                              total_label="Grand Total").to_html())
+        show_html(TBL["critical"].to_html())
 
 with tab_exp:
     e1, e2 = st.columns(2)
@@ -125,8 +134,7 @@ with tab_exp:
                  key="audit_data", primary=True)
     with e2:
         download("Các bảng thống kê", to_excel_bytes({
-            "Theo bo phan": res["fault_by_dept"], "Audit result": res["audit_result"],
-            "Breakdown fault": res["breakdown_fault"], "Theo negotiator": res["fault_by_negotiator"],
-            "Breakdown nego": res["breakdown_negotiator_fault"], "Critical": res["critical_fault_counts"],
+            "Theo bo phan": TBL["dept"], "Audit result": TBL["audit"], "Breakdown fault": TBL["breakdown"],
+            "Theo negotiator": TBL["nego"], "Breakdown nego": TBL["bd_nego"], "Critical": TBL["critical"],
         }), "Audit_SIF_tables.xlsx", key="audit_tables")
     st.dataframe(res["data_fault"].astype(str), hide_index=True, width="stretch", height=420)

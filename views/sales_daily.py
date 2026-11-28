@@ -6,7 +6,7 @@ from core.export import to_excel_bytes
 from core.ui import (init, block_title, download, lines, need_files, page_header, remember, show_html, warn_tab_label,
                      warnings_banner, warnings_panel)
 from reports import sales_daily as D
-from reports.daily_render import render_daily_html
+from reports.daily_render import render_daily_blocks, daily_stylers
 
 page_header(title="Daily Sales Report", icon="today", subtitle="KPI tháng tính đến hôm qua + performance ngày làm việc gần nhất",
             eyebrow="Sales")
@@ -97,7 +97,10 @@ tab_rpt, tab_warn, tab_data, tab_exp = st.tabs([":material/bar_chart: Báo cáo"
 with tab_warn:
     warnings_panel(res["warnings"], "daily")
 with tab_rpt:
-    show_html(render_daily_html(res))
+    css, blocks = render_daily_blocks(res)
+    st.html(css)
+    for h, name in blocks:
+        show_html(h, name=name)
 with tab_data:
     which = st.segmented_control("Bảng", list(res["data"].keys()), default="Enroll", key="daily_data_tab")
     if which:
@@ -109,5 +112,6 @@ with tab_exp:
                  "combined_dataframes.xlsx", key="daily_combined", primary=True)
     with e2:
         download("Bảng KPI & Daily performance", to_excel_bytes({
-            "KPI thang": res["pivot_perform_agent"], "Daily performance": res["pivot_daily_perform_agent"]}),
+            "Bao cao": daily_stylers(res),
+            "KPI thang (so)": res["pivot_perform_agent"], "Daily performance (so)": res["pivot_daily_perform_agent"]}),
             f"Daily KPI {res['report_date'].strftime('%m.%d.%Y')}.xlsx", key="daily_kpi")

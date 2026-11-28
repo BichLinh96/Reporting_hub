@@ -51,15 +51,8 @@ GLOBAL_CSS = """
 html, body, [class*="css"] { font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif; }
 
 .stApp { background: %(page_grad)s !important; }
-.block-container { padding-top: 5.4rem; padding-bottom: 5rem; max-width: 1400px; }
+.block-container { padding-top: 5.4rem; padding-bottom: 3rem; max-width: 1400px; }
 footer { visibility: hidden; }
-.app-footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 999;
-  height: 48px; display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(90deg, #075985 0%%, #0284C7 45%%, #0369A1 100%%);
-  border-top: 3px solid #38BDF8;
-  color: #FFFFFF; font-size: 14px; font-weight: 800; letter-spacing: .5px;
-  text-shadow: 0 1px 2px rgba(3,105,161,.55);
-  box-shadow: 0 -4px 18px rgba(2,132,199,.35); }
 
 /* ===== Thanh menu: navy đậm nổi bật + vạch sáng xanh ===== */
 header[data-testid="stHeader"] {
@@ -147,6 +140,17 @@ header[data-testid="stHeader"] svg { fill: #FFFFFF; }
   padding: 14px 16px; box-shadow: 0 3px 12px var(--shadow); margin-bottom: 14px; }
 .report-scroll table { margin-bottom: 4px; }
 [data-testid="stDataFrame"] { border-radius: 12px; overflow: hidden; }
+.cap-bar { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin: 0 0 -8px 0; }
+.cap-btn { display:inline-flex; align-items:center; gap:5px; font: 600 12.5px 'Segoe UI', system-ui, sans-serif; cursor:pointer;
+  color:#0369A1; background:#FFFFFF; border:1px solid #7DD3FC; border-radius:999px; padding:4px 12px; }
+.cap-btn:hover { background:#E0F2FE; border-color:#0284C7; }
+.cap-btn:disabled { opacity:.6; cursor:wait; }
+.cap-msg { font-size:12px; color: var(--muted); }
+.cap-inner { display:inline-block; min-width:100%%; }
+[data-testid="stPlotlyChart"] { background:#FFFFFF; border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+  box-shadow: 0 3px 12px var(--shadow); padding: 4px 6px; }
+[data-testid="stPlotlyChart"] .modebar { opacity: 1 !important; }
+[data-testid="stPlotlyChart"] .modebar-btn[data-title*="png" i] path { fill: #0284C7 !important; }
 
 /* ===== Icon mẫu B ===== */
 .icon-badge { display:flex; align-items:center; justify-content:center; }
@@ -179,10 +183,6 @@ def inject_css(mode: str = "light") -> None:
     st.html(GLOBAL_CSS % v)
 
 
-def render_footer() -> None:
-    st.html('<div class="app-footer">Copyright © 2026 by LinhLu - Audit</div>')
-
-
 def page_header(title: str, subtitle: str = "", eyebrow: str = "", icon: str | None = None) -> None:
     badge = (f"<div class='hero-icon'>{ms(icon, 30, '#FFFFFF')}</div>") if icon else ""
     st.html(f"""<div class="page-hero">{badge}<div><div class="eyebrow">{eyebrow}</div>
@@ -193,8 +193,94 @@ def block_title(text: str) -> None:
     st.markdown(f"<div class='block-title'>{text}</div>", unsafe_allow_html=True)
 
 
-def show_html(html: str) -> None:
-    st.html(f"<div class='report-scroll'>{html}</div>")
+_CAPTURE_JS = r"""
+<script>
+(function () {
+  if (window.__rhCapture) return;            // chỉ gắn 1 lần cho cả trang
+  window.__rhCapture = true;
+  function loadLib() {
+    if (window.html2canvas) return Promise.resolve();
+    return new Promise(function (ok, fail) {
+      var s = document.createElement('script');
+      s.src = 'app/static/html2canvas.min.js';   // thư viện đi kèm app, không cần internet
+      s.onload = ok; s.onerror = function () { fail(new Error('Không tải được html2canvas')); };
+      document.head.appendChild(s);
+    });
+  }
+  function render(id) {
+    var el = document.getElementById(id);
+    return loadLib().then(function () {
+      return window.html2canvas(el, {
+        backgroundColor: '#ffffff', scale: 2, logging: false, useCORS: true,
+        width: el.scrollWidth, windowWidth: Math.max(document.documentElement.clientWidth, el.scrollWidth + 80),
+        onclone: function (doc) {
+          var c = doc.getElementById(id);
+          c.style.background = '#ffffff'; c.style.padding = '14px';
+          var box = doc.getElementById(id + '-box');
+          if (box) { box.style.overflow = 'visible'; box.style.background = '#ffffff'; }
+          // html2canvas vẽ lệch chữ số khi dùng tabular-nums -> tắt riêng trên bản sao để chụp
+          c.querySelectorAll('*').forEach(function (n) { n.style.fontVariantNumeric = 'normal'; });
+        }
+      });
+    });
+  }
+  function flash(btn, txt) {
+    var m = btn.parentNode.querySelector('.cap-msg'); if (!m) return;
+    m.textContent = txt; setTimeout(function () { m.textContent = ''; }, 2500);
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('.cap-btn');
+    if (!btn) return;
+    var id = btn.getAttribute('data-target'), name = btn.getAttribute('data-name'), mode = btn.getAttribute('data-mode');
+    btn.disabled = true; flash(btn, 'Đang chụp...');
+    render(id).then(function (canvas) {
+      canvas.toBlob(function (blob) {
+        if (mode === 'copy') {
+          navigator.clipboard.write([new ClipboardItem({'image/png': blob})])
+            .then(function () { flash(btn, 'Đã sao chép ảnh — dán (Ctrl+V) vào email/báo cáo'); })
+            .catch(function () { flash(btn, 'Trình duyệt không cho sao chép, hãy dùng nút Tải ảnh'); });
+        } else {
+          var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.png';
+          document.body.appendChild(a); a.click(); a.remove(); flash(btn, 'Đã tải ảnh');
+        }
+        btn.disabled = false;
+      }, 'image/png');
+    }).catch(function (err) { btn.disabled = false; flash(btn, 'Lỗi: ' + err.message); });
+  });
+  // Nút "Sao chép" chỉ dùng được khi trang chạy https hoặc localhost
+  if (!(window.isSecureContext && navigator.clipboard && window.ClipboardItem)) {
+    var st = document.createElement('style'); st.textContent = '.cap-btn[data-mode=copy]{display:none}';
+    document.head.appendChild(st);
+  }
+})();
+</script>
+"""
+
+
+def show_html(html: str, capture: bool = True, name: str | None = None) -> None:
+    """Hiển thị bảng báo cáo HTML trong khung nền sáng.
+
+    capture=True: thêm nút chụp ảnh bảng (tải PNG nét gấp đôi, nền trắng; có nút Sao chép khi chạy https/localhost).
+    Tên file lấy từ `name`, hoặc tự lấy từ tiêu đề (caption) của bảng.
+    Bảng (chứa dữ liệu upload) KHÔNG chạy JavaScript; chỉ thanh nút (nội dung cố định) mới có script.
+    """
+    import datetime as _dt
+    import re as _re
+    import uuid as _uuid
+    if not capture:
+        st.html(f"<div class='report-scroll'>{html}</div>")
+        return
+    if not name:
+        m = _re.search(r"<caption[^>]*>(.*?)</caption>", html, _re.S)
+        name = _re.sub(r"<[^>]+>", " ", m.group(1)) if m else "bang_bao_cao"
+    uid = "cap" + _uuid.uuid4().hex[:10]
+    fname = f"{_slug(name)}_{_dt.date.today():%Y-%m-%d}"
+    cam, copy = ms("photo_camera", 17), ms("content_copy", 16)
+    st.html(f"""<div class='cap-bar'><span class='cap-msg'></span>
+        <button class='cap-btn' data-mode='copy' data-target='{uid}' data-name='{fname}' title='Sao chép ảnh bảng vào clipboard'>{copy} Sao chép</button>
+        <button class='cap-btn' data-target='{uid}' data-name='{fname}' title='Tải ảnh PNG của bảng'>{cam} Chụp ảnh bảng</button>
+        </div>{_CAPTURE_JS}""", unsafe_allow_javascript=True)
+    st.html(f"<div class='report-scroll' id='{uid}-box'><div class='cap-inner' id='{uid}'>{html}</div></div>")
 
 
 def download(label: str, data: bytes, file_name: str, key: str | None = None, primary: bool = False) -> None:
@@ -294,16 +380,47 @@ def init(key: str, value) -> str:
 
 
 def chart_layout(fig, height: int = 420):
-    """Khung biểu đồ Plotly thống nhất theo theme xanh da trời."""
-    dark = st.session_state.get("theme_dark", False)
-    fig.update_layout(height=height, margin=dict(l=10, r=10, t=50, b=10), plot_bgcolor="rgba(0,0,0,0)",
-                      paper_bgcolor="rgba(0,0,0,0)",
-                      font=dict(family="Segoe UI, Arial", size=12, color="#CBD5E1" if dark else "#334155"),
-                      title_font=dict(size=14, color="#7DD3FC" if dark else "#0C4A6E"), legend_title_text="",
-                      colorway=CHART_COLORS)
+    """Khung biểu đồ Plotly thống nhất. Luôn nền trắng, chữ tối (ở cả 2 theme) để ảnh tải về
+    dán vào báo cáo luôn rõ ràng."""
+    fig.update_layout(height=height, margin=dict(l=10, r=10, t=50, b=10), plot_bgcolor="#FFFFFF",
+                      paper_bgcolor="#FFFFFF", font=dict(family="Segoe UI, Arial", size=12, color="#334155"),
+                      title_font=dict(size=14, color="#0C4A6E"), legend_title_text="", colorway=CHART_COLORS)
     fig.update_xaxes(showgrid=False)
-    fig.update_yaxes(gridcolor="#1F3150" if dark else "#DCEEFA")
+    fig.update_yaxes(gridcolor="#E3EEF7")
     return fig
+
+
+def _slug(text: str) -> str:
+    """'Phễu chung – % so với bước trước' -> 'Pheu_chung_so_voi_buoc_truoc' (tên file không dấu)."""
+    import re
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(text).replace("đ", "d").replace("Đ", "D"))
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    t = re.sub(r"<[^>]+>", " ", t)
+    t = re.sub(r"[^A-Za-z0-9]+", "_", t).strip("_")
+    return t[:60] or "bieu_do"
+
+
+CHART_CONFIG = {
+    "displayModeBar": True,      # luôn hiện thanh công cụ (có nút máy ảnh)
+    "displaylogo": False,
+    "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d", "toggleSpikelines",
+                               "hoverClosestCartesian", "hoverCompareCartesian"],
+    "toImageButtonOptions": {"format": "png", "scale": 2},
+}
+
+
+def show_chart(fig, container=None, filename: str | None = None) -> None:
+    """Hiển thị biểu đồ Plotly kèm nút chụp ảnh (biểu tượng máy ảnh -> tải PNG nét gấp đôi).
+
+    Tên file ảnh lấy theo tiêu đề biểu đồ + ngày, vd: Pheu_chung_so_voi_buoc_truoc_2026-11-28.png
+    """
+    import datetime as _dt
+    title = filename or (fig.layout.title.text if fig.layout.title and fig.layout.title.text else "bieu_do")
+    cfg = dict(CHART_CONFIG)
+    cfg["toImageButtonOptions"] = {**CHART_CONFIG["toImageButtonOptions"],
+                                   "filename": f"{_slug(title)}_{_dt.date.today():%Y-%m-%d}"}
+    (container or st).plotly_chart(fig, theme=None, width="stretch", config=cfg)
 
 
 def stem(file_name: str) -> str:

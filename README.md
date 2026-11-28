@@ -103,6 +103,13 @@ Dùng bộ **Material Symbols Rounded** có sẵn trong Streamlit (không cần 
 Tra tên icon tại https://fonts.google.com/icons. Trong menu/tab/thẻ số liệu: `":material/ten_icon: Nhãn"`;
 trong HTML tự viết: `icon_badge("ten_icon", màu)` hoặc `ms("ten_icon")` (`core/icons.py`).
 
+## Chụp ảnh biểu đồ & bảng
+
+- Biểu đồ: nút **máy ảnh** ở góc phải biểu đồ (Plotly) → PNG nền trắng, nét gấp đôi.
+- Bảng báo cáo: nút **Chụp ảnh bảng** phía trên mỗi bảng (dùng `static/html2canvas.min.js`, MIT, đi kèm app — không cần internet).
+  Nút **Sao chép** (copy thẳng vào clipboard) chỉ hiện khi mở app bằng `https://` hoặc `localhost`.
+- Cần `enableStaticServing = true` trong `.streamlit/config.toml` (đã bật).
+
 ## Thêm báo cáo mới
 
 Xem hướng dẫn ở đầu `templates/page_template.py`. Màu theme: `.streamlit/config.toml` và CSS trong `core/ui.py` (biến `--sky-*`).

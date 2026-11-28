@@ -9,13 +9,13 @@ from pathlib import Path
 import streamlit as st
 
 ASSETS = Path(__file__).parent / "assets"
-APP_VERSION = "2026.11.25c"
+APP_VERSION = "2026.11.28d"
 st.session_state["_app_version"] = APP_VERSION
 
 warnings.filterwarnings("ignore", category=FutureWarning)  # pandas FutureWarning (notebook gốc cũng có)
 
 from core.theme import apply_theme, theme_toggle
-from core.ui import inject_css, render_footer
+from core.ui import inject_css
 
 st.set_page_config(page_title="Reporting Hub", page_icon=str(ASSETS / "icon.svg"), layout="wide")
 
@@ -31,6 +31,7 @@ st.logo(str(ASSETS / "logo.svg"), size="large")
 pages = {
     ":material/space_dashboard: Dashboard": [
         st.Page("views/home.py", title="Tổng quan", icon=":material/space_dashboard:", default=True),
+        st.Page("views/sales_funnel.py", title="Sales Funnel Dashboard", icon=":material/filter_alt:", url_path="sales-funnel"),
     ],
     ":material/trending_up: Sales": [
         st.Page("views/sales_daily.py", title="Daily Sales Report", icon=":material/today:", url_path="sales-daily"),
@@ -52,4 +53,3 @@ pages = {
 
 nav = st.navigation(pages, position="top")
 nav.run()
-render_footer()

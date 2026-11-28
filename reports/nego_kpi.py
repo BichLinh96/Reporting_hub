@@ -396,3 +396,26 @@ def kpi_box_html(res) -> str:
     <table class="custom-kpi-table" style="font-weight: bold; text-align: left; border: 1px solid #999;">
       <tbody>{trs}</tbody>
     </table>"""
+
+
+def kpi_box_styler(res):
+    """Ô '% KPI tháng — đạt & pending' dạng Styler (dùng cho file Excel, giống kpi_box_html)."""
+    b = res['kpi_box']
+    month = (pd.Timestamp(res['today']) + pd.Timedelta(days=1)).strftime("%m-%Y")
+    df = pd.DataFrame({
+        "Chỉ tiêu": [f"KPI tháng {month}", "% ĐẠT KPI:", "KPI PENDING", "% KPI PENDING:",
+                     "KPI thử thách 1", "% ĐẠT KPI thử thách:"],
+        "Giá trị": [b['KPI_phong'], b['tile_dat_KPI'], b['KPI_pending'], b['tile_KPI_pending'],
+                    b['KPI_thuthach_1'], b['tile_dat_KPI_thuthach_1']],
+    })
+    pct_rows = [1, 3, 5]
+    fmt = lambda v, i: f"{v:.2f}%" if i in pct_rows else f"{v:,.0f}"
+    sty = df.style.hide(axis="index").hide(axis="columns")
+    sty = sty.format(lambda v: v, subset=["Chỉ tiêu"])
+    for i in range(len(df)):
+        sty = sty.format(lambda v, i=i: fmt(v, i), subset=pd.IndexSlice[[i], ["Giá trị"]])
+    return sty.set_table_styles([
+        {'selector': 'td', 'props': [('border', '1px solid #999'), ('font-weight', 'bold'), ('text-align', 'left'),
+                                     ('font-size', '15px')]},
+        {'selector': 'td:nth-child(1)', 'props': [('background-color', '#E6E6FA')]},
+    ])

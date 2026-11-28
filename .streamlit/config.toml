@@ -1,5 +1,6 @@
 [server]
 maxUploadSize = 200   # MB
+enableStaticServing = true   # phục vụ static/html2canvas.min.js (nút chụp ảnh bảng)
 
 [theme]
 base = "light"

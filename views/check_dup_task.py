@@ -3,7 +3,7 @@ import streamlit as st
 
 from core.data_loader import file_slot, load_slot
 from core.export import to_excel_bytes
-from core.ui import (block_title, chart_layout, download, init, need_files, page_header, remember, stem,
+from core.ui import (show_chart, block_title, chart_layout, download, init, need_files, page_header, remember, stem,
                      warn_tab_label, warnings_banner, warnings_panel)
 from reports import check_dup_task as T
 
@@ -66,13 +66,13 @@ with tab_stat:
         fig = px.bar(res["by_task"], x="Số dòng", y="Task Name", orientation="h", text="Số dòng",
                      title="Dòng trùng theo Task Name", color_discrete_sequence=["#0284C7"])
         fig.update_yaxes(categoryorder="total ascending")
-        st.plotly_chart(chart_layout(fig, 380), width="stretch")
+        show_chart(chart_layout(fig, 380))
     with c2:
         if res["by_assignee"] is not None:
             fig = px.bar(res["by_assignee"].head(20), x="Số dòng", y="Assigned To", orientation="h", text="Số dòng",
                          title="Dòng trùng theo người được giao", color_discrete_sequence=["#38BDF8"])
             fig.update_yaxes(categoryorder="total ascending")
-            st.plotly_chart(chart_layout(fig, 380), width="stretch")
+            show_chart(chart_layout(fig, 380))
     st.markdown("**Các nhóm trùng nhiều nhất**")
     st.dataframe(res["groups"], hide_index=True, width="stretch", height=320)
 with tab_warn:

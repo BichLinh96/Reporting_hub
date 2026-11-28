@@ -401,3 +401,22 @@ def with_targets(perform_agent, target_debt=None, target_convert=None, table_con
         if extra['label'] == 'Tỷ lệ đạt target về convert' and out['convert'] is not None:
             extra['values'] = {'Tỉ lệ convert': out['convert']}
     return cfg, out
+
+
+def render_blocks(report_sections, report_month, table_config=None):
+    """Giống render_full_html nhưng tách thành từng khối để mỗi bảng có nút chụp ảnh riêng.
+
+    Trả về list (kind, html, name): kind = 'title' | 'section' | 'table'. Ghép html lại = render_full_html.
+    """
+    table_config = table_config or TABLE_CONFIG
+    blocks = [("title", f"<h1 style='color:#1F4E78; font-family:Segoe UI, Arial, sans-serif;'>"
+                        f"BÁO CÁO TỔNG HỢP THÁNG {report_month.strftime('%m.%Y')}</h1>", None)]
+    for section_title, tables in report_sections.items():
+        colors = SECTION_COLORS.get(section_title, {'bar': '#1F4E78', 'header': '#2E75B6'})
+        blocks.append(("section", f"<h2 style='color:white; background:{colors['bar']}; padding:8px 12px; "
+                                  f"border-radius:3px; margin-top:35px; font-family:Segoe UI, Arial, sans-serif;'>"
+                                  f"{section_title}</h2>", None))
+        for title, df in tables:
+            blocks.append(("table", build_html_table(df, title, colors['header'], table_config.get(title, {})),
+                           f"{title} {report_month.strftime('%m.%Y')}"))
+    return blocks

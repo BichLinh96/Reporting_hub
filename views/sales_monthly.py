@@ -6,7 +6,7 @@ from core.export import to_excel_bytes
 from core.ui import (init, block_title, download, need_files, page_header, remember, show_html, warn_tab_label,
                      warnings_banner, warnings_panel)
 from reports import sales_monthly as M
-from reports.monthly_render import export_report_excel, render_full_html, with_targets
+from reports.monthly_render import export_report_excel, render_blocks, with_targets
 
 page_header(title="Monthly Sales Report", icon="calendar_month", subtitle="Enroll · Performance · First draft clear · Cancel", eyebrow="Sales")
 
@@ -102,7 +102,13 @@ with tab_warn:
 with tab_rpt:
     view = st.segmented_control("Phần", ["Tất cả"] + sections, default="Tất cả", key="monthly_section")
     chosen = res["report_sections"] if view in (None, "Tất cả") else {view: res["report_sections"][view]}
-    show_html(render_full_html(chosen, month_end, table_config))
+    for kind, h, name in render_blocks(chosen, month_end, table_config):
+        if kind == "section":
+            st.html(h)                       # thanh tên phần (chữ trắng trên nền màu)
+        elif kind == "title":
+            show_html(h, capture=False)
+        else:
+            show_html(h, name=name)          # mỗi bảng một nút chụp ảnh
 with tab_data:
     which = st.segmented_control("Bảng", list(res["data"].keys()), default="Enroll", key="monthly_data_tab")
     if which:

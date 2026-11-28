@@ -4,7 +4,7 @@ import streamlit as st
 
 from core.data_loader import file_slot, load_slot
 from core.export import to_excel_bytes
-from core.ui import (block_title, chart_layout, download, init, lines, need_files, page_header, remember, show_html,
+from core.ui import (show_chart, block_title, chart_layout, download, init, lines, need_files, page_header, remember, show_html,
                      warn_tab_label, warnings_banner, warnings_panel)
 from reports import nego_kpi as K
 
@@ -69,17 +69,16 @@ styled = K.styled_tables(res)
 tabs = st.tabs([":material/target: KPI tháng", ":material/today: Daily", ":material/trending_down: Theo KPI MIN", ":material/grid_on: Daily OB matrix", ":material/block: Không tính KPI",
                 warn_tab_label(res["warnings"]), ":material/download: Xuất file"])
 with tabs[0]:
-    show_html(styled["monthly"].to_html())
-    st.markdown("<div class='block-title'>% KPI tháng — đạt & pending</div>", unsafe_allow_html=True)
-    st.html(f"<div class='report-scroll' style='max-width:620px'>"
-            f"{K.kpi_box_html(res).replace('width: 40%', 'width: 100%')}</div>")
+    show_html(styled["monthly"].to_html()
+              + "<div style='font:700 13px Segoe UI,Arial;color:#0C4A6E;margin:16px 0 6px'>% KPI tháng — đạt &amp; pending</div>"
+              + K.kpi_box_html(res), name=f"Update thuc dat KPI {res['today']:%m-%d-%Y}")
     with st.expander(":material/insights: Biểu đồ Total OB theo negotiator", expanded=False):
         mon = res["monthly"][res["monthly"]["AGENT"] != "Grand Total"].sort_values("TOTAL_OB")
         fig = px.bar(mon, x="TOTAL_OB", y=mon["AGENT"].replace("", "(không có trong NEGO AGENT)"), orientation="h",
                      color_discrete_sequence=["#0EA5E9"], title="Total OB theo negotiator",
                      text=mon["TOTAL_OB"].map(lambda v: f"{v:,.0f}"))
         fig.update_layout(xaxis_title="", yaxis_title="")
-        st.plotly_chart(chart_layout(fig, 80 + 30 * len(mon)), width="stretch")
+        show_chart(chart_layout(fig, 80 + 30 * len(mon)))
 with tabs[1]:
     show_html(styled["daily"].to_html())
 with tabs[2]:
@@ -88,14 +87,14 @@ with tabs[3]:
     show_html(styled["matrix"].to_html())
 with tabs[4]:
     st.markdown("**ACCOUNT CANCEL/PAUSED/DRAFTRECOVERY KHÔNG TÍNH VÀO KPI**")
-    show_html(styled["notcount"].to_html())
+    show_html(styled["notcount"].to_html(), name="Account khong tinh KPI")
 with tabs[5]:
     warnings_panel(res["warnings"], "kpi")
 with tabs[6]:
     e1, e2 = st.columns(2)
     with e1:
         download("KPI report (có màu)", to_excel_bytes({
-            "KPI thang": styled["monthly"], "Daily": styled["daily"], "KPI MIN": styled["minkpi"],
+            "KPI thang": [styled["monthly"], K.kpi_box_styler(res)], "Daily": styled["daily"], "KPI MIN": styled["minkpi"],
             "Daily OB matrix": styled["matrix"], "Khong tinh KPI": styled["notcount"]}),
             f"KPI report {res['today'].strftime('%m-%d-%Y')}.xlsx", key="kpi_xlsx", primary=True)
     with e2:
