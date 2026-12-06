@@ -111,6 +111,60 @@ def fmt_value(val, kind):
     return str(val)
 
 
+def reconcile_totals(df):
+    """Làm cho dòng / cột Grand Total bằng đúng tổng các số ĐANG HIỂN THỊ.
+
+    Báo cáo hiển thị số tiền / số lượng không có phần thập phân, còn Grand Total tính từ số lẻ
+    -> cộng các dòng trên (đã làm tròn) có thể lệch Grand Total 1-2 đơn vị.
+    Cách xử lý: với các cột cộng dồn (Grand Total = tổng các dòng), làm tròn từng ô về số nguyên rồi tính lại
+    Grand Total = tổng các ô đã làm tròn. Cột tỉ lệ / trung bình (không cộng dồn) giữ nguyên.
+    """
+    df = df.copy()
+    orig = df.copy()                     # kiểm tra cộng dồn trên số gốc (trước khi làm tròn)
+    n = len(df)
+    gt_rows = [i for i in range(n) if is_total_row(df.iloc[i])]
+    if not gt_rows:
+        return df
+    g = gt_rows[-1]
+    body = [i for i in range(n) if i not in gt_rows]
+    tol = lambda k: 0.01 * max(1, k)                                     # noqa: E731
+    num_cols = [j for j, c in enumerate(df.columns)
+                if classify_col(c, df[c]) in ('currency', 'integer', 'number')
+                and not any(k in col_label(c).lower() for k in ('average', 'avg', 'trung bình'))]
+    rounded = set()
+    # ---- theo cột: các dòng -> dòng Grand Total
+    for j in num_cols:
+        col = pd.to_numeric(df.iloc[:, j], errors='coerce')
+        rows, gt = col.iloc[body], col.iloc[g]
+        if pd.isna(gt) or rows.isna().all() or abs(rows.sum() - gt) > tol(len(rows)):
+            continue                                                     # không phải cột cộng dồn
+        r = rows.round(0)
+        if df.iloc[:, j].dtype.kind in 'iu' and not r.isna().any():
+            r = r.astype(df.iloc[:, j].dtype)
+        df.iloc[body, j] = r.values
+        df.iloc[g, j] = r.sum()
+        rounded.add(j)
+    # ---- theo dòng: cột Grand Total (bảng chia nhóm cột, vd Cancel) = tổng các cột cùng loại
+    for j in num_cols:
+        c = df.columns[j]
+        if not is_grand_total_col(c) or not isinstance(c, tuple):
+            continue
+        sub = str(c[-1]).strip().lower()                                 # vd 'Sum' ~ 'Sum of enrolled debt'
+        same = [k for k in num_cols if k != j and not is_grand_total_col(df.columns[k])
+                and isinstance(df.columns[k], tuple)
+                and (str(df.columns[k][-1]).strip().lower() == sub
+                     or str(df.columns[k][-1]).strip().lower().startswith(sub + ' '))]
+        if not same:
+            continue
+        for i in range(n):
+            parts0 = pd.to_numeric(orig.iloc[i, same], errors='coerce')
+            cur0 = pd.to_numeric(pd.Series([orig.iloc[i, j]]), errors='coerce').iloc[0]
+            if pd.isna(cur0) or parts0.isna().all() or abs(parts0.sum() - cur0) > tol(len(same)):
+                continue
+            df.iloc[i, j] = pd.to_numeric(df.iloc[i, same], errors='coerce').round(0).sum()
+    return df
+
+
 # ================== RENDER HTML ==================
 
 def build_html_table(df, title, header_bg, config=None):

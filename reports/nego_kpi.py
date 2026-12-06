@@ -13,11 +13,14 @@ from reports.compat import blank_col, fillna_blank
 from reports.warnings import WarningLog
 
 DEFAULT_EXCLUDED_NEGOTIATORS = ['TRI LING', 'VI DO Deactivated']
-DEFAULT_EXCLUDED_AGENT_STATUS = ['Nghỉ']
+DEFAULT_EXCLUDED_AGENT_STATUS = ['Nghỉ', 'Transferred']
 NOT_ENROLLED = ['cancelled', 'paused', 'DraftRecovery']
 DEFAULT_KPI_PHONG = 6_800_000
 DEFAULT_KPI_THUTHACH_1 = 7_000_000
 DEFAULT_KPI_THUTHACH_2 = 7_200_000
+DEFAULT_EXCLUDED_DAILY_AGENTS = ['SON NGO']   # notebook: bỏ khỏi bảng Daily performance
+DEFAULT_TIER2 = 380_000
+DEFAULT_TIER3 = 500_000
 
 
 def business_days_remaining(today, us_bd):
@@ -80,7 +83,8 @@ def create_summary_table(report, df_data, kpi_level, sort_by, df_agent, remain_b
 
 def run(df_data: pd.DataFrame, df_agent: pd.DataFrame, today: date | None = None, holidays=DEFAULT_HOLIDAYS,
         excluded_negotiators=DEFAULT_EXCLUDED_NEGOTIATORS, excluded_agent_status=DEFAULT_EXCLUDED_AGENT_STATUS,
-        kpi_phong=DEFAULT_KPI_PHONG, kpi_thuthach_1=DEFAULT_KPI_THUTHACH_1) -> dict:
+        kpi_phong=DEFAULT_KPI_PHONG, kpi_thuthach_1=DEFAULT_KPI_THUTHACH_1,
+        excluded_daily_agents=DEFAULT_EXCLUDED_DAILY_AGENTS, tier2=DEFAULT_TIER2, tier3=DEFAULT_TIER3) -> dict:
     """today: ngày tính đến (notebook: hôm qua = date.today() - 1)."""
     warn = WarningLog()
     for c in ['Negotiator', 'Profile Status', 'Original Balance', 'Affiliate', 'Profile Id', 'Liability Id',
@@ -131,6 +135,7 @@ def run(df_data: pd.DataFrame, df_agent: pd.DataFrame, today: date | None = None
     args = dict(df_agent=df_agent, remain_bus_day=remain_bus_day, bus_date_to_count=bus_date_to_count)
     df_monthly_summary = create_summary_table('monthly', df_dataKPI, 'KPI THỬ THÁCH', 'TOTAL_OB', **args)
     df_daily_summary = create_summary_table('daily', df_daily_pf, 'KPI THỬ THÁCH', 'TOTAL_OB', **args)
+    df_daily_summary = df_daily_summary[~df_daily_summary['AGENT'].isin(list(excluded_daily_agents))]
     df_monthly_summary.rename(columns={'% ACHIEVEMENT': '%KPI THỬ THÁCH'}, inplace=True)
     df_daily_summary.rename(columns={'% ACHIEVEMENT': '%KPI MIN'}, inplace=True)
 
@@ -167,9 +172,13 @@ def run(df_data: pd.DataFrame, df_agent: pd.DataFrame, today: date | None = None
     grand_total_df = pd.DataFrame([['Grand Total', ''] + total_row_values.tolist()], columns=df_ob_matrix.columns)
     df_ob_matrix_with_total = pd.concat([df_ob_matrix, grand_total_df], ignore_index=True)
 
+    df_tier_summary = hit_tiers(df_dataKPI, df_agent, today, tier2, tier3)
+
     return {
         'ok': True,
         'warnings': warn,
+        'tiers': df_tier_summary,
+        'tier_levels': (tier2, tier3),
         'today': today,
         'report_date': report_date,
         'remain_bus_day': remain_bus_day,
@@ -182,6 +191,89 @@ def run(df_data: pd.DataFrame, df_agent: pd.DataFrame, today: date | None = None
         'kpi_box': kpi_box,
         'data_kpi': df_dataKPI,
     }
+
+
+def _k(v):
+    return f"{v / 1000:g}k"
+
+
+def tier_labels(tier2=DEFAULT_TIER2, tier3=DEFAULT_TIER3):
+    return (f'TIER 1 (< {_k(tier2)})', f'TIER 2 ({_k(tier2)} - {_k(tier3)})', f'TIER 3 (> {_k(tier3)})')
+
+
+def hit_tiers(df_dataKPI, df_agent, today, tier2=DEFAULT_TIER2, tier3=DEFAULT_TIER3) -> pd.DataFrame:
+    """Bảng theo dõi đạt tier theo từng negotiator (notebook: BẢNG TIER 1, 2, 3).
+
+    Mốc: TIER 1 (cumulative OB >= 1), TIER 2 (>= tier2), TIER 3 (>= tier3). Phần KPI MIN đã bỏ (có bảng KPI MIN riêng).
+    Mỗi mốc: Status (PASS), ngày đạt, Actuals (= TOTAL_OB đến hiện tại nếu đã đạt).
+    """
+    # 1. Giao dịch đã tính KPI, sắp theo ngày thanh toán để tính lũy kế
+    df_sorted = df_dataKPI.copy()
+    df_sorted['Settlement Date'] = pd.to_datetime(df_sorted['Settlement Payment Created Date'], errors='coerce').dt.date
+    df_sorted = df_sorted.dropna(subset=['Settlement Date', 'Original Balance'])
+    df_sorted = df_sorted.sort_values(by=['Settlement Date'])
+
+    nego_list = df_agent['AGENT'].tolist()
+    fmt_date = lambda d: d.strftime('%m-%d-%Y') if d is not None else ""     # noqa: E731
+    records = []
+    for agent in nego_list:
+        agent_info = df_agent[df_agent['AGENT'] == agent].iloc[0]
+        level = agent_info['Level']
+        kpi_min = agent_info['KPI MIN']
+
+        df_agent_tx = df_sorted[df_sorted['Negotiator'] == agent].copy()
+        df_agent_tx['Cumulative_OB'] = df_agent_tx['Original Balance'].cumsum()
+        total_ob = df_agent_tx['Original Balance'].sum() if not df_agent_tx.empty else 0
+
+        def first_date(threshold, cond=True):
+            tx = df_agent_tx[df_agent_tx['Cumulative_OB'] >= threshold]
+            return tx.iloc[0]['Settlement Date'] if (not tx.empty and cond) else None
+
+        date_tier1 = first_date(1)
+        date_tier2 = first_date(tier2)
+        date_tier3 = first_date(tier3)
+
+        rec = {'AGENT': agent, 'Level': level, 'KPI MIN': kpi_min, 'TOTAL_OB': total_ob,
+               'DATE UPDATE': today.strftime('%m-%d-%Y')}
+        for key, d, word in [('TIER_1', date_tier1, 'PASS'), ('TIER_2', date_tier2, 'PASS'),
+                             ('TIER_3', date_tier3, 'PASS')]:
+            rec[f'{key}_Status'] = word if d is not None else ""
+            rec[f'{key}_Date'] = fmt_date(d)
+            rec[f'{key}_Actuals'] = total_ob if d is not None else ""
+        records.append(rec)
+
+    cols = ['AGENT', 'Level', 'KPI MIN', 'TOTAL_OB', 'DATE UPDATE'] + [
+        f'{k}_{f}' for k in ('TIER_1', 'TIER_2', 'TIER_3') for f in ('Status', 'Date', 'Actuals')]
+    df_tier_summary = pd.DataFrame(records, columns=cols)
+    df_tier_summary = fillna_blank(df_tier_summary.astype(object))
+
+    t1, t2, t3 = tier_labels(tier2, tier3)
+    df_tier_summary.columns = pd.MultiIndex.from_tuples(
+        [('', 'AGENT'), ('', 'Level'), ('', 'KPI MIN'), ('', 'TOTAL_OB'), ('', 'DATE UPDATE')]
+        + [(grp, sub) for grp in (t1, t2, t3) for sub in ('Status', 'Date thực đạt', 'Actuals')])
+    return df_tier_summary
+
+
+TIER_COLORS = {'KPI MIN': '#F2DCDB', 'TIER 1': '#E2EFDA', 'TIER 2': '#FFF2CC', 'TIER 3': '#FCE4D6'}
+
+
+def style_tier_table(df, today):
+    sty = df.style
+    fmt_dict = {col: _money_fmt for col in df.columns
+                if 'Actuals' in col[1] or 'TOTAL_OB' in col[1] or 'KPI' in col[1]}
+    sty = sty.format(fmt_dict)
+    sty = sty.set_table_styles([
+        {'selector': 'th', 'props': [('background-color', PURPLE), ('color', 'white'), ('font-weight', 'bold'),
+                                     ('text-align', 'center'), ('border', '1px solid #999'), ('padding', '6px')]},
+        {'selector': 'td', 'props': [('border', '1px solid #ddd'), ('padding', '5px'), ('text-align', 'center')]},
+        {'selector': 'caption', 'props': [('font-weight', 'bold'), ('font-size', '20px'), ('caption-side', 'top'),
+                                          ('padding', '8px')]},
+    ], overwrite=False)
+    for col in df.columns:
+        for prefix, color in TIER_COLORS.items():
+            if col[0] == prefix or col[0].startswith(prefix + ' ('):
+                sty = sty.map(lambda val, c=color: f'background-color: {c}', subset=[col])
+    return sty.set_caption(f'BẢNG THEO DÕI ĐẠT TIER THEO TỪNG NEGOTIATOR (ĐẾN {today.strftime("%m-%d-%Y")})')
 
 
 # ===================== FORMAT (chép từ notebook) =====================
@@ -371,8 +463,10 @@ def styled_tables(res):
     style_notcount = (res['not_count'][['Liability Id', 'Profile Status', 'Negotiator', 'Original Balance']]
                       .style.format({'Original Balance': _money_fmt}).set_table_styles(BASE_STYLES[:2] + BASE_STYLES[3:],
                                                                                        overwrite=False))
+    style_tiers = style_tier_table(res['tiers'], today)
     return {k: v.hide(axis='index') for k, v in dict(monthly=style_monthly, daily=style_daily, minkpi=style_minkpi,
-                                                      matrix=style_matrix, notcount=style_notcount).items()}
+                                                      matrix=style_matrix, notcount=style_notcount,
+                                                      tiers=style_tiers).items()}
 
 
 def kpi_box_html(res) -> str:

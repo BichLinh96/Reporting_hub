@@ -9,12 +9,12 @@ from pathlib import Path
 import streamlit as st
 
 ASSETS = Path(__file__).parent / "assets"
-APP_VERSION = "2026.11.28d"
+APP_VERSION = "2026.12.06c"
 st.session_state["_app_version"] = APP_VERSION
 
 warnings.filterwarnings("ignore", category=FutureWarning)  # pandas FutureWarning (notebook gốc cũng có)
 
-from core.theme import apply_theme, theme_toggle
+from core.theme import theme_toggle
 from core.ui import inject_css
 
 st.set_page_config(page_title="Reporting Hub", page_icon=str(ASSETS / "icon.svg"), layout="wide")
@@ -23,8 +23,7 @@ st.set_page_config(page_title="Reporting Hub", page_icon=str(ASSETS / "icon.svg"
 for k in [k for k in st.session_state.keys() if str(k).startswith("p_")]:
     st.session_state[k] = st.session_state[k]
 
-mode = apply_theme()
-inject_css(mode)
+inject_css()
 theme_toggle()
 st.logo(str(ASSETS / "logo.svg"), size="large")
 
@@ -47,7 +46,9 @@ pages = {
     ":material/rule: Check data": [
         st.Page("views/check_sif.py", title="Check upload SIF", icon=":material/cloud_done:", url_path="check-sif"),
         st.Page("views/check_dup_task.py", title="Check dup task", icon=":material/difference:", url_path="check-dup-task"),
-        st.Page("views/map_scrub.py", title="Map scrub account", icon=":material/join_inner:", url_path="map-scrub"),
+        # st.Page("views/map_scrub.py", title="Map scrub account", icon=":material/join_inner:", url_path="map-scrub"),
+        st.Page("views/unmapped_check.py", title="Check unmapped scrub account", icon=":material/manage_search:",
+                url_path="check-unmapped"),
     ],
 }
 

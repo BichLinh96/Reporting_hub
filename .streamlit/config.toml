@@ -2,14 +2,23 @@
 maxUploadSize = 200   # MB
 enableStaticServing = true   # phục vụ static/html2canvas.min.js (nút chụp ảnh bảng)
 
+# Theme chung (font, bo góc). Màu khai báo riêng cho Light và Dark bên dưới:
+# mỗi người dùng tự chọn Light/Dark bằng nút "Dark" trên thanh menu, trình duyệt tự ghi nhớ.
 [theme]
-base = "light"
+font = "sans serif"
+baseRadius = "0.6rem"
+
+[theme.light]
 primaryColor = "#0284C7"
 backgroundColor = "#F0F9FF"
 secondaryBackgroundColor = "#E0F2FE"
 textColor = "#0C1E33"
-font = "sans serif"
-baseRadius = "0.6rem"
+
+[theme.dark]
+primaryColor = "#38BDF8"
+backgroundColor = "#0B1220"
+secondaryBackgroundColor = "#16233A"
+textColor = "#E2E8F0"
 
 [client]
-toolbarMode = "minimal"
+toolbarMode = "viewer"   # cần menu ⋮ (đã ẩn) để nút Dark đổi theme riêng cho từng người

@@ -122,6 +122,30 @@ def run(raw: dict[str, pd.DataFrame | None], ref_line, ref_agent, month_end: pd.
     df_1stDraft = new_dataset['df_1stDraft']
     df_cancel = new_dataset['df_cancel']
 
+    # ---- Cảnh báo: thiếu / trống cột lý do hủy (bảng Cancel theo Disposition sẽ trống) ----
+    if raw.get('cancel') is not None and len(dataset['cancel']):
+        if 'CancelDisposition' not in dataset['cancel'].columns:
+            warn.add("[Cancelled] Không tìm thấy cột CancelDisposition",
+                     "File Cancelled không có cột 'CancelDisposition' hoặc 'CancelDeposition' (đã bỏ khoảng trắng) "
+                     "→ 2 bảng 'Cancel theo Disposition' sẽ trống. Kiểm tra lại tên cột trong file.",
+                     data=pd.DataFrame({'Các cột đang có trong file Cancelled': list(dataset['cancel'].columns)}),
+                     export_name="cancelled_columns")
+        else:
+            blank = to_str(df_cancel['CancelDisposition']).str.strip().replace({'nan': '', 'None': ''}).eq('')
+            for line in ['Vietnamese', 'English']:
+                m = df_cancel['Line'] == line
+                if m.any() and blank[m].all():
+                    warn.add(f"[Cancelled] Cột CancelDisposition trống toàn bộ ở line {line}",
+                             f"{int(m.sum())} account cancel line {line} đều không có lý do hủy "
+                             f"→ bảng 'Cancel theo Disposition ({line})' sẽ trống.")
+                elif m.any() and blank[m].any():
+                    warn.add(f"[Cancelled] {int(blank[m].sum())} account line {line} không có CancelDisposition",
+                             "Các account này không được đếm trong bảng Cancel theo Disposition "
+                             "(nhưng vẫn có trong bảng Cancel theo Agent/Vendor).",
+                             data=df_cancel[m & blank][['ProfileID', 'ClientName', 'SalesAssignee', 'Vendor',
+                                                        'EnrolledDebt', 'CancellationDate']],
+                             export_name=f"cancel_no_disposition_{line.lower()}")
+
     # ---- Cần đổi status về trước month end ----
     cutoff = month_end.normalize() + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)  # hết ngày cuối tháng
     need_fix_status = pd.concat([df[(df['PausedDate'] > cutoff) | (df['CancellationDate'] > cutoff) |
@@ -213,6 +237,11 @@ def run(raw: dict[str, pd.DataFrame | None], ref_line, ref_agent, month_end: pd.
             ('Cancel theo Disposition (English)', pivot_cancel_Eng_dispo),
         ],
     }
+
+    # Grand Total = tổng các số đang hiển thị (tránh lệch do làm tròn khi hiển thị không có số lẻ)
+    from reports.monthly_render import reconcile_totals
+    report_sections = {sec: [(name, reconcile_totals(df)) for name, df in tables]
+                       for sec, tables in report_sections.items()}
 
     return {
         'report_sections': report_sections,

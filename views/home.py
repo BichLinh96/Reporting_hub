@@ -32,8 +32,10 @@ SECTIONS = {
          ["SettlementAccountList", "Export CSV"]),
         ("difference", "Check dup task", "views/check_dup_task.py", "Task trùng Liability + Task Name trong 24h.",
          ["BE tasks"]),
-        ("join_inner", "Map scrub account", "views/map_scrub.py", "Đối soát số account giữa 2 sheet.",
-         ["Sheet1 + export"]),
+        # ("join_inner", "Map scrub account", "views/map_scrub.py", "Đối soát số account giữa 2 sheet.",
+        #  ["Sheet1 + export"]),
+        ("manage_search", "Check unmapped account", "views/unmapped_check.py",
+         "Tải dữ liệu mới lên Google Sheet & chạy check unmapped trên Sheet.", ["Google Sheet"]),
     ],
 }
 
@@ -80,4 +82,4 @@ with c2:
     st.caption("File chỉ nằm trong bộ nhớ phiên làm việc, không lưu xuống ổ đĩa; đóng tab là mất.")
 
 import pandas as _pd  # noqa: E402
-st.caption(f"Phiên bản app: {st.session_state.get('_app_version', '?')} · pandas {_pd.__version__} · streamlit {st.__version__}")
+st.caption(f"Phiên bản app: {st.session_state.get('_app_version', '?')} · pandas {_pd.__version__} · streamlit {st.__version__} - Copyright © 2026 by LL-Audit, All rights reserved.")

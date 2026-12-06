@@ -73,7 +73,14 @@ header[data-testid="stHeader"] svg { fill: #FFFFFF; }
 .st-key-theme_toggle_box { position: fixed !important; top: 14px; right: 64px; z-index: 1000002; width: auto !important;
   background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 2px 12px 2px 8px; }
 .st-key-theme_toggle_box * { color: #FFFFFF !important; }
-.st-key-theme_toggle_box label p { font-weight: 600; font-size: 13px; }
+.rh-theme-toggle { display:flex; align-items:center; gap:7px; cursor:pointer; user-select:none; padding:4px 2px; }
+.rh-theme-toggle .rh-tt-label { font-weight:600; font-size:13px; }
+.rh-tt-track { position:relative; width:34px; height:18px; border-radius:999px; background:rgba(255,255,255,.30);
+  transition: background .2s; }
+.rh-tt-knob { position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%%; background:#FFFFFF;
+  transition: left .2s; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+.rh-theme-toggle[aria-checked="true"] .rh-tt-track { background:#38BDF8; }
+.rh-theme-toggle[aria-checked="true"] .rh-tt-knob { left:18px; }
 
 /* ===== Tiêu đề trang ===== */
 .page-hero { position: relative; overflow: hidden;
@@ -175,12 +182,23 @@ header span[role="img"], [data-baseweb="tab"] span[role="img"], [data-testid="st
 """
 
 
-def inject_css(mode: str = "light") -> None:
-    v = dict(THEME_VARS[mode])
+def inject_css(mode: str | None = None) -> None:
+    """CSS chung cho cả 2 theme. Màu theo theme dùng biến CSS --rh-*; theme đang hiển thị do
+    trình duyệt quyết định (thuộc tính <html data-rh-theme>, xem core/theme.py)."""
+    v = {k: f"var(--rh-{k.replace('_', '-')})" for k in THEME_VARS["light"]}
     v["metric_rules"] = "\n".join(
         f'[data-testid="stColumn"]:nth-child({i + 1}) [data-testid="stMetric"] {{ --accent: {c}; }}'
         for i, c in enumerate(METRIC_ACCENTS))
-    st.html(GLOBAL_CSS % v)
+
+    def decl(mode_):
+        return "".join(f"--rh-{k.replace('_', '-')}: {val};" for k, val in THEME_VARS[mode_].items())
+
+    theme_vars = (f"<style>:root, html[data-rh-theme='light'] {{{decl('light')}}}\n"
+                  f"html[data-rh-theme='dark'] {{{decl('dark')}}}\n"
+                  "html.rh-switching [data-testid='stMainMenuPopover'] {{ opacity:0 !important; }}\n"
+                  "[data-testid='stMainMenu'] {{ visibility:hidden !important; width:0 !important; }}\n"
+                  "</style>").replace("{{", "{").replace("}}", "}")
+    st.html(theme_vars + (GLOBAL_CSS % v))
 
 
 def page_header(title: str, subtitle: str = "", eyebrow: str = "", icon: str | None = None) -> None:
@@ -283,10 +301,15 @@ def show_html(html: str, capture: bool = True, name: str | None = None) -> None:
     st.html(f"<div class='report-scroll' id='{uid}-box'><div class='cap-inner' id='{uid}'>{html}</div></div>")
 
 
-def download(label: str, data: bytes, file_name: str, key: str | None = None, primary: bool = False) -> None:
+def download(label: str, data: bytes, file_name: str, key: str | None = None, primary: bool = False,
+             drive: str | None = None, period=None) -> None:
+    """Nút tải Excel. drive='Tên báo cáo' -> thêm nút 'Lưu lên Google Drive' (nếu đã cấu hình)."""
     st.download_button(label, data=data, file_name=file_name, key=key or file_name, icon=":material/download:",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                        type="primary" if primary else "secondary", width="stretch")
+    if drive:
+        from core.gdrive import drive_button
+        drive_button(data, file_name, drive, period, key=f"drive_{key or file_name}")
 
 
 ICONS = {"error": ":material/error:", "warning": ":material/warning:", "info": ":material/info:"}

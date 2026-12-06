@@ -91,11 +91,27 @@ Sau này muốn chạy tự động theo lịch: viết script gọi các hàm `
 
 ## Theme Light / Dark
 
-Nút **🌙 Dark** ở góc phải thanh menu. Màu nằm ở `core/theme.py` (màu nền Streamlit) và `core/ui.py`
-(`THEME_VARS`, `SECTION_COLORS` — màu thẻ theo nhóm, `METRIC_ACCENTS` — màu thẻ số liệu).
-Bảng báo cáo luôn nằm trên nền sáng để giữ đúng màu như notebook/Excel.
-Lưu ý: Streamlit chưa hỗ trợ đổi theme từ code, nên app đặt lại cấu hình theme của server. Chạy local thì
-không sao; nếu nhiều người dùng chung một server, người này đổi theme thì người khác có thể bị đổi theo ở lần tải trang sau.
+Nút **Dark** ở góc phải thanh menu — **riêng cho từng người dùng**: mỗi trình duyệt tự nhớ lựa chọn,
+không ảnh hưởng người khác, đổi theme không chạy lại trang và không mất file đã tải lên.
+Màu nền Streamlit khai báo trong `.streamlit/config.toml` (`[theme.light]`, `[theme.dark]`); màu riêng của app ở
+`core/ui.py` (`THEME_VARS`, `SECTION_COLORS`, `METRIC_ACCENTS`). Bảng báo cáo luôn nằm trên nền sáng.
+
+## Check unmapped account (Google Sheet)
+
+Việc check chạy trên Google Sheet (Apps Script trong bộ *unmapped_checker*). Trang **Check data → Check unmapped account**
+chỉ có: nút mở Sheet + tải file dữ liệu mới lên Sheet. Cấu hình trong Secrets:
+
+```toml
+[unmapped]
+sheet_url  = "https://docs.google.com/spreadsheets/d/..../edit"
+webapp_url = "https://script.google.com/macros/s/..../exec"
+token      = "giống WEBAPP_TOKEN trong Code.gs"
+```
+
+## Lưu báo cáo lên Google Drive
+
+Tab **Xuất file** của các báo cáo có nút **Lưu lên Google Drive** (lưu vào thư mục Drive của công ty, chuyển thành
+Google Sheets). Cài đặt 1 lần theo `google_drive/HUONG_DAN.md`. Chưa cài thì nút không hiện.
 
 ## Icon
 

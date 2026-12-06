@@ -22,6 +22,26 @@ def _store() -> dict:
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
+def read_table_text(name: str, data: bytes, sheet_name=0, text_cols: tuple = ()) -> pd.DataFrame:
+    """Như read_table nhưng đọc các cột trong text_cols (không phân biệt hoa thường) dạng chữ —
+    giữ nguyên số account / profile ID dài (không bị đổi thành số thực, mất số 0 ở đầu)."""
+    want = {c.lower() for c in text_cols}
+    if name.lower().endswith(".csv"):
+        head = read_table(name, data, sheet_name).columns
+        dtype = {c: str for c in head if str(c).strip().lower() in want}
+        last = None
+        for enc in CSV_ENCODINGS:
+            try:
+                return pd.read_csv(io.BytesIO(data), index_col=False, encoding=enc, dtype=dtype)
+            except UnicodeDecodeError as e:
+                last = e
+        raise ValueError(f"Không đọc được CSV: {last}")
+    head = pd.read_excel(io.BytesIO(data), sheet_name=sheet_name, nrows=0).columns
+    dtype = {c: str for c in head if str(c).strip().lower() in want}
+    return pd.read_excel(io.BytesIO(data), sheet_name=sheet_name, dtype=dtype)
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
 def read_table(name: str, data: bytes, sheet_name=0) -> pd.DataFrame:
     if name.lower().endswith(".csv"):
         last = None

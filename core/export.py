@@ -532,7 +532,9 @@ def _write_styler(ws, sty: Styler, start_row: int, show_index: bool, widths: dic
             if sides:
                 cell.border = Border(**{k: sides.get(k, Side()) for k in ("left", "right", "top", "bottom")})
             # độ rộng cột
-            if is_head:
+            if is_head and i < n_head - 1:
+                need = 0                                   # tiêu đề nhóm (gộp nhiều cột) không quyết định độ rộng
+            elif is_head:
                 words = max((len(w) for w in str(cell.value or "").split()), default=0)
                 need = max(round(words * 1.2) + 3, min(len(str(cell.value or "")), 18) + 2)
             else:
@@ -547,6 +549,30 @@ def _write_styler(ws, sty: Styler, start_row: int, show_index: bool, widths: dic
         for i, g in enumerate(grid[n_head:]):
             if j < len(g) and g[j].get("fmt") == "DASH":
                 ws.cell(row=r0 + n_head + i, column=j + 1).number_format = f'{base};-{base};"-"'
+    # tiêu đề nhiều tầng (MultiIndex): gộp ô nhóm giống nhau liền kề; ô nhóm trống -> gộp dọc với ô bên dưới
+    if n_head > 1:
+        top = r0
+        for i in range(n_head - 1):
+            r = r0 + i
+            vals = [ws.cell(row=r, column=j + 1).value for j in range(n_cols)]
+            j = 0
+            while j < n_cols:
+                k = j
+                while k + 1 < n_cols and vals[k + 1] == vals[j]:
+                    k += 1
+                if vals[j] in (None, ""):
+                    for jj in range(j, k + 1):          # gộp dọc tới tầng cuối
+                        low = ws.cell(row=r0 + n_head - 1, column=jj + 1)
+                        ws.cell(row=r, column=jj + 1).value = low.value
+                        ws.cell(row=r, column=jj + 1).fill = low.fill.copy()
+                        ws.cell(row=r, column=jj + 1).font = low.font.copy()
+                        ws.cell(row=r, column=jj + 1).border = low.border.copy()
+                        ws.cell(row=r, column=jj + 1).alignment = low.alignment.copy()
+                        ws.merge_cells(start_row=r, start_column=jj + 1, end_row=r0 + n_head - 1, end_column=jj + 1)
+                elif k > j:
+                    ws.merge_cells(start_row=r, start_column=j + 1, end_row=r, end_column=k + 1)
+                j = k + 1
+        del top
     # data bar (cột vẽ thanh trên web)
     for col, (color, rows) in bars.items():
         letter = get_column_letter(col)
@@ -594,7 +620,7 @@ def to_excel_bytes(sheets: dict, index: bool = False) -> bytes:
         for name, obj in sheets.items():
             sheet = str(name)[:31]
             blocks = obj if isinstance(obj, (list, tuple)) else [obj]
-            if all(isinstance(b, Styler) for b in blocks) and all(b.data.columns.nlevels == 1 for b in blocks):
+            if all(isinstance(b, Styler) for b in blocks):
                 pd.DataFrame().to_excel(writer, sheet_name=sheet)
                 report_sheets.append((writer.sheets[sheet], blocks))
                 continue
